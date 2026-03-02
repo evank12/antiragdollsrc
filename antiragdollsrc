@@ -1,0 +1,132 @@
+-- anti knockback src
+local v49 = {} -- Table to hold connections
+local v48 = false -- Toggle state
+
+local function EnableAntiKnockback()
+    if not v48 then
+        v48 = true
+        local l_Players_0 = game:GetService("Players")
+        local l_ReplicatedStorage_0 = game:GetService("ReplicatedStorage")
+        local l_Workspace_1 = game:GetService("Workspace")
+        local l_RunService_1 = game:GetService("RunService")
+        local l_LocalPlayer_1 = l_Players_0.LocalPlayer
+        
+        -- Wait for Character
+        local v55 = l_LocalPlayer_1.Character or l_LocalPlayer_1.CharacterAdded:Wait()
+        local l_Humanoid_1 = v55:WaitForChild("Humanoid")
+        local l_HumanoidRootPart_1 = v55:WaitForChild("HumanoidRootPart")
+        local l_CurrentCamera_0 = l_Workspace_1.CurrentCamera
+        local l_Animator_0 = l_Humanoid_1:WaitForChild("Animator")
+        
+        -- Configuration constants from original
+        local v60 = 40
+        local v61 = 25
+        local v62 = 15
+        local v63 = true
+        local v64 = Vector3.new(0, 0, 0)
+
+        -- State check function (Always returns true in original, kept for 1:1 accuracy)
+        local function v67()
+            local l_l_Humanoid_1_State_0 = l_Humanoid_1:GetState()
+            if l_l_Humanoid_1_State_0 ~= Enum.HumanoidStateType.Physics and l_l_Humanoid_1_State_0 ~= Enum.HumanoidStateType.Ragdoll and l_l_Humanoid_1_State_0 ~= Enum.HumanoidStateType.FallingDown and l_l_Humanoid_1_State_0 ~= Enum.HumanoidStateType.GettingUp then
+                local _ = false
+            end
+            return true
+        end
+
+        -- Enable Controls function
+        local function v69()
+            pcall(function()
+                local l_PlayerModule_0 = l_LocalPlayer_1:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule")
+                require(l_PlayerModule_0):GetControls():Enable()
+            end)
+        end
+
+        -- Cleanup/Anti-Ragdoll function (CRITICAL: Destroys constraints)
+        local function v77()
+            for _, v71 in pairs(v55:GetDescendants()) do
+                -- Original Logic: If it is NOT a constraint/attachment, check for body movers.
+                -- If it IS a constraint (BallSocket, Hinge, etc), go to else and DESTROY it.
+                if not v71:IsA("BallSocketConstraint") and not v71:IsA("NoCollisionConstraint") and not v71:IsA("HingeConstraint") and (not v71:IsA("Attachment") or v71.Name ~= "A" and v71.Name ~= "B") then
+                    if v63 and (v71:IsA("BodyVelocity") or v71:IsA("BodyPosition") or v71:IsA("BodyGyro")) then
+                        v71:Destroy()
+                    end
+                else
+                    v71:Destroy() -- This destroys the ragdoll joints
+                end
+            end
+            
+            -- Re-enable Motor6Ds (Standard joints)
+            for _, v73 in pairs(v55:GetDescendants()) do
+                if v73:IsA("Motor6D") then
+                    v73.Enabled = true
+                end
+            end
+            
+            -- Stop Stun Animations
+            for _, v75 in pairs(l_Animator_0:GetPlayingAnimationTracks()) do
+                local v76 = not not v75.Animation and v75.Animation.Name:lower() or ""
+                if v76:find("rag") or v76:find("fall") or v76:find("hurt") or v76:find("down") then
+                    v75:Stop(0)
+                end
+            end
+        end
+
+        -- Connection 1: Force state to Running
+        table.insert(v49, l_Humanoid_1.StateChanged:Connect(function(_, _)
+            if v67() then
+                l_Humanoid_1:ChangeState(Enum.HumanoidStateType.Running)
+                v77()
+                l_CurrentCamera_0.CameraSubject = l_Humanoid_1
+                v69()
+            end
+        end))
+
+        -- Connection 2: Prevent Impulse (Knockback event)
+        pcall(function()
+            table.insert(v49, l_ReplicatedStorage_0.Packages.Net["RE/CombatService/ApplyImpulse"].OnClientEvent:Connect(function()
+                if v67() then
+                    l_HumanoidRootPart_1.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+                end
+            end))
+        end)
+
+        -- Connection 3: Maintain cleanliness on new descendants
+        table.insert(v49, v55.DescendantAdded:Connect(function()
+            if v67() then
+                v77()
+            end
+        end))
+
+        -- Connection 4: Heartbeat Loop (Velocity Clamp)
+        table.insert(v49, l_RunService_1.Heartbeat:Connect(function()
+            if v67() then
+                v77()
+                local l_AssemblyLinearVelocity_0 = l_HumanoidRootPart_1.AssemblyLinearVelocity
+                if (l_AssemblyLinearVelocity_0 - v64).Magnitude > v60 and l_AssemblyLinearVelocity_0.Magnitude > v61 then
+                    l_HumanoidRootPart_1.AssemblyLinearVelocity = l_AssemblyLinearVelocity_0.Unit * math.min(l_AssemblyLinearVelocity_0.Magnitude, v62)
+                end
+                v64 = l_AssemblyLinearVelocity_0
+            end
+        end))
+
+        v69()
+        v77()
+
+        -- Connection 5: Character Added (Respawn Logic)
+        table.insert(v49, l_LocalPlayer_1.CharacterAdded:Connect(function(v81)
+            v55 = v81
+            l_Humanoid_1 = v81:WaitForChild("Humanoid")
+            l_HumanoidRootPart_1 = v81:WaitForChild("HumanoidRootPart")
+            l_Animator_0 = l_Humanoid_1:WaitForChild("Animator")
+            v64 = Vector3.new(0, 0, 0)
+            v69()
+            v77()
+        end))
+    end
+end
+
+-- Execute immediately
+EnableAntiKnockback()
+
+loadstring(game:HttpGet("https://raw.githubusercontent.com/evank12/sabscripts/refs/heads/main/antiragdollex"))()
